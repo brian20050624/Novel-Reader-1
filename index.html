@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="悅讀書架" />
+  <title>悅讀書架 - iPhone 小說閱讀器</title>
+  <style>
+    :root {
+      --bg-app: #f4f1ea;
+      --bg-page: #fdfbf7;
+      --text-main: #22201d;
+      --text-muted: #6e685f;
+      --accent: #c86d2d;
+      --border: rgba(0, 0, 0, 0.09);
+      --card-bg: #ffffff;
+      --shadow: 0 12px 30px rgba(0, 0, 0, 0.12);
+      --font-size: 19px;
+    }
+
+    body.night-mode {
+      --bg-app: #111317;
+      --bg-page: #191c22;
+      --text-main: #d8dde6;
+      --text-muted: #8b93a3;
+      --accent: #e08a4b;
+      --border: rgba(255, 255, 255, 0.09);
+      --card-bg: #20242c;
+      --shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", sans-serif;
+      overflow: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .app-screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      transition: transform 0.3s ease, opacity 0.3s ease;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* 書架頂部列 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-page);
+      z-index: 10;
+    }
+
+    .topbar h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text-main);
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* 書架網格 */
+    .bookshelf-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px;
+    }
+
+    .book-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (min-width: 600px) {
+      .book-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .book-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.05);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .book-cover {
+      height: 110px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #7c3f1d);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      margin-bottom: 10px;
+      line-height: 1.35;
+    }
+
+    .book-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+
+    .book-meta {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .book-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .del-btn {
+      background: transparent;
+      border: none;
+      color: #c93b3b;
+      font-size: 12px;
+      padding: 4px 6px;
+      cursor: pointer;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-muted);
+      margin-top: 80px;
+      line-height: 1.7;
+    }
+
+    /* 匯入 Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 640px;
+      background: var(--bg-page);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      padding: 20px 18px calc(24px + env(safe-area-inset-bottom));
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+
+    .form-group {
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--text-muted);
+    }
+
+    .form-group input[type="text"],
+    .form-group textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--card-bg);
+      color: var(--text-main);
+      font-size: 15px;
+      font-family: inherit;
+    }
+
+    .form-group textarea {
+      min-height: 160px;
+      resize: vertical;
+    }
+
+    /* 閱讀器與 3D 翻頁動畫 */
+    .reader-stage {
+      flex: 1;
+      position: relative;
+      perspective: 1800px;
+      overflow: hidden;
+      padding: 12px 14px;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+    }
+
+    .page-sheet {
+      width: 100%;
+      max-width: 720px;
+      height: 100%;
+      background: var(--bg-page);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      padding: 20px 22px;
+      overflow-y: auto;
+      transform-origin: left center;
+      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+      backface-visibility: hidden;
+    }
+
+    .page-sheet.flip-next {
+      transform: rotateY(-105deg) translateX(-20px);
+      opacity: 0.2;
+    }
+
+    .page-sheet.flip-prev {
+      transform-origin: right center;
+      transform: rotateY(105deg) translateX(20px);
+      opacity: 0.2;
+    }
+
+    .chapter-text {
+      font-size: var(--font-size);
+      line-height: 1.85;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: none;
+    }
+
+    .reader-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-page);
+      font-size: 13px;
+    }
+
+    /* 閱讀設定列 */
+    .settings-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-bg);
+      font-size: 13px;
+    }
+
+    .bookmark-list {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .bookmark-chip {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <!-- 書架畫面 -->
+  <section id="bookshelfScreen" class="app-screen">
+    <header class="topbar">
+      <h1>📚 我的書架</h1>
+      <div class="btn-group">
+        <button class="btn" id="themeToggleBtnShelf">🌙 夜間</button>
+        <button class="btn btn-primary" id="openImportBtn">＋ 匯入小說</button>
+      </div>
+    </header>
+    <main class="bookshelf-content">
+      <div id="bookGrid" class="book-grid"></div>
+      <div id="emptyState" class="empty-state hidden">
+        書架目前還沒有小說。<br />
+        點擊右上角「＋ 匯入小說」，可上傳 <strong>.txt</strong> 檔或直接貼上文字。
+      </div>
+    </main>
+  </section>
+
+  <!-- 閱讀畫面 -->
+  <section id="readerScreen" class="app-screen hidden">
+    <header class="topbar">
+      <button class="btn" id="backToShelfBtn">← 書架</button>
+      <div id="readerBookTitle" style="font-weight:700; font-size:15px; max-width:45%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+      <div class="btn-group">
+        <button class="btn" id="addBookmarkBtn">🔖 加書籤</button>
+        <button class="btn" id="toggleSettingsBtn">Aa 設定</button>
+      </div>
+    </header>
+
+    <div id="settingsBar" class="settings-bar hidden">
+      <div class="btn-group">
+        <button class="btn" id="fontDecBtn">A-</button>
+        <span id="fontSizeLabel" style="align-self:center; font-weight:600;">19px</span>
+        <button class="btn" id="fontIncBtn">A+</button>
+      </div>
+      <button class="btn" id="themeToggleBtnReader">🌙 夜間模式</button>
+      <div style="width:100%;">
+        <div style="color:var(--text-muted); margin-bottom:4px;">已存書籤（點擊跳轉）：</div>
+        <div id="bookmarkList" class="bookmark-list"></div>
+      </div>
+    </div>
+
+    <main id="readerStage" class="reader-stage">
+      <article id="pageSheet" class="page-sheet">
+        <div id="pageContent" class="chapter-text"></div>
+      </article>
+    </main>
+
+    <footer class="reader-footer">
+      <button class="btn" id="prevPageBtn">‹ 上一頁</button>
+      <span id="pageIndicator">第 1 / 1 頁</span>
+      <button class="btn" id="nextPageBtn">下一頁 ›</button>
+    </footer>
+  </section>
+
+  <!-- 匯入小說彈窗 -->
+  <div id="importModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <h2 style="margin:0; font-size:18px;">匯入小說（離線保存）</h2>
+        <button class="btn" id="closeImportBtn">✕</button>
+      </div>
+
+      <div class="form-group">
+        <label>方法一：選擇本機 TXT 檔案</label>
+        <input type="file" id="txtFileInput" accept=".txt,text/plain" />
+      </div>
+
+      <div class="form-group">
+        <label>小說書名</label>
+        <input type="text" id="bookTitleInput" placeholder="例如：星海漫遊記" />
+      </div>
+
+      <div class="form-group">
+        <label>方法二：直接貼上小說內容</label>
+        <textarea id="bookTextInput" placeholder="請在此貼上小說文字內容..."></textarea>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button class="btn" id="cancelImportBtn">取消</button>
+        <button class="btn btn-primary" id="saveBookBtn">存入書架</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "iphone_novel_reader_books_v1";
+    const PREF_KEY = "iphone_novel_reader_prefs_v1";
+
+    let books = [];
+    let prefs = { fontSize: 19, nightMode: false };
+    let currentBook = null;
+    let currentPages = [];
+    let currentPageIndex = 0;
+    let isAnimating = false;
+
+    const els = {
+      bookshelfScreen: document.getElementById("bookshelfScreen"),
+      readerScreen: document.getElementById("readerScreen"),
+      bookGrid: document.getElementById("bookGrid"),
+      emptyState: document.getElementById("emptyState"),
+      importModal: document.getElementById("importModal"),
+      txtFileInput: document.getElementById("txtFileInput"),
+      bookTitleInput: document.getElementById("bookTitleInput"),
+      bookTextInput: document.getElementById("bookTextInput"),
+      readerBookTitle: document.getElementById("readerBookTitle"),
+      pageSheet: document.getElementById("pageSheet"),
+      pageContent: document.getElementById("pageContent"),
+      pageIndicator: document.getElementById("pageIndicator"),
+      readerStage: document.getElementById("readerStage"),
+      settingsBar: document.getElementById("settingsBar"),
+      fontSizeLabel: document.getElementById("fontSizeLabel"),
+      bookmarkList: document.getElementById("bookmarkList")
+    };
+
+    function loadState() {
+      try {
+        books = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        books = [];
+      }
+      try {
+        prefs = Object.assign({ fontSize: 19, nightMode: false }, JSON.parse(localStorage.getItem(PREF_KEY) || "{}"));
+      } catch {}
+      applyPreferences();
+      renderBookshelf();
+    }
+
+    function saveBooks() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+    }
+
+    function savePrefs() {
+      localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+    }
+
+    function applyPreferences() {
+      document.body.classList.toggle("night-mode", prefs.nightMode);
+      document.documentElement.style.setProperty("--font-size", prefs.fontSize + "px");
+      els.fontSizeLabel.textContent = prefs.fontSize + "px";
+      const label = prefs.nightMode ? "☀️ 日間" : "🌙 夜間";
+      document.getElementById("themeToggleBtnShelf").textContent = label;
+      document.getElementById("themeToggleBtnReader").textContent = prefs.nightMode ? "☀️ 日間模式" : "🌙 夜間模式";
+    }
+
+    function paginateText(rawText, fontSize) {
+      const clean = rawText.replace(/\r\n/g, "\n").trim();
+      if (!clean) return ["（空白內容）"];
+      // 依螢幕寬度與字體大小動態估算每頁字數，確保自適應 iPhone 螢幕
+      const usableWidth = Math.min(window.innerWidth - 64, 670);
+      const usableHeight = Math.max(window.innerHeight - 240, 260);
+      const charsPerLine = Math.max(12, Math.floor(usableWidth / fontSize));
+      const linesPerPage = Math.max(8, Math.floor(usableHeight / (fontSize * 1.85)));
+      const targetChars = Math.max(180, charsPerLine * linesPerPage);
+
+      const pages = [];
+      let cursor = 0;
+      while (cursor < clean.length) {
+        let end = Math.min(cursor + targetChars, clean.length);
+        if (end < clean.length) {
+          const breakPos = clean.lastIndexOf("\n", end);
+          if (breakPos > cursor + Math.floor(targetChars * 0.6)) {
+            end = breakPos + 1;
+          }
+        }
+        pages.push(clean.slice(cursor, end).trim());
+        cursor = end;
+      }
+      return pages.length ? pages : ["（空白內容）"];
+    }
+
+    function renderBookshelf() {
+      els.bookGrid.innerHTML = "";
+      els.emptyState.classList.toggle("hidden", books.length > 0);
+      books.forEach((book) => {
+        const card = document.createElement("div");
+        card.className = "book-card";
+        const pct = book.totalPages > 1 ? Math.round(((book.lastPage || 0) / (book.totalPages - 1)) * 100) : 100;
+        card.innerHTML = `
+          <div>
+            <div class="book-cover">${escapeHtml(book.title)}</div>
+            <div class="book-title">${escapeHtml(book.title)}</div>
+            <div class="book-meta">進度：${pct}% ・ 書籤：${(book.bookmarks || []).length} 個</div>
+          </div>
+          <div class="book-actions">
+            <span style="font-size:12px; color:var(--accent); font-weight:600;">繼續閱讀 →</span>
+            <button class="del-btn" data-id="${book.id}">刪除</button>
+          </div>
+        `;
+        card.addEventListener("click", (e) => {
+          if (e.target.classList.contains("del-btn")) {
+            e.stopPropagation();
+            books = books.filter((b) => b.id !== book.id);
+            saveBooks();
+            renderBookshelf();
+            return;
+          }
+          openBook(book.id);
+        });
+        els.bookGrid.appendChild(card);
+      });
+    }
+
+    function openBook(bookId) {
+      const book = books.find((b) => b.id === bookId);
+      if (!book) return;
+      currentBook = book;
+      currentPages = paginateText(book.content, prefs.fontSize);
+      book.totalPages = currentPages.length;
+      currentPageIndex = Math.min(book.lastPage || 0, currentPages.length - 1);
+      saveBooks();
+
+      els.readerBookTitle.textContent = book.title;
+      els.bookshelfScreen.classList.add("hidden");
+      els.readerScreen.classList.remove("hidden");
+      renderCurrentPage();
+      renderBookmarks();
+    }
+
+    function renderCurrentPage() {
+      els.pageContent.textContent = currentPages[currentPageIndex] || "";
+      els.pageIndicator.textContent = `第 ${currentPageIndex + 1} / ${currentPages.length} 頁`;
+      els.pageSheet.scrollTop = 0;
+      if (currentBook) {
+        currentBook.lastPage = currentPageIndex;
+        saveBooks();
+      }
+    }
+
+    function flipToPage(delta) {
+      if (isAnimating || !currentBook) return;
+      const nextIdx = currentPageIndex + delta;
+      if (nextIdx < 0 || nextIdx >= currentPages.length) return;
+
+      isAnimating = true;
+      const animClass = delta > 0 ? "flip-next" : "flip-prev";
+      els.pageSheet.classList.add(animClass);
+
+      setTimeout(() => {
+        currentPageIndex = nextIdx;
+        renderCurrentPage();
+        els.pageSheet.classList.remove(animClass);
+        isAnimating = false;
+      }, 210);
+    }
+
+    function renderBookmarks() {
+      els.bookmarkList.innerHTML = "";
+      const list = (currentBook && currentBook.bookmarks) || [];
+      if (!list.length) {
+        els.bookmarkList.innerHTML = `<span style="color:var(--text-muted); font-size:12px;">尚無書籤</span>`;
+        return;
+      }
+      list.forEach((pgIdx) => {
+        const chip = document.createElement("button");
+        chip.className = "bookmark-chip";
+        chip.textContent = `第 ${pgIdx + 1} 頁`;
+        chip.addEventListener("click", () => {
+          currentPageIndex = Math.min(pgIdx, currentPages.length - 1);
+          renderCurrentPage();
+        });
+        els.bookmarkList.appendChild(chip);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    // 匯入事件
+    document.getElementById("openImportBtn").addEventListener("click", () => {
+      els.bookTitleInput.value = "";
+      els.bookTextInput.value = "";
+      els.txtFileInput.value = "";
+      els.importModal.classList.remove("hidden");
+    });
+    document.getElementById("closeImportBtn").addEventListener("click", () => els.importModal.classList.add("hidden"));
+    document.getElementById("cancelImportBtn").addEventListener("click", () => els.importModal.classList.add("hidden"));
+
+    els.txtFileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (!els.bookTitleInput.value.trim()) {
+        els.bookTitleInput.value = file.name.replace(/\.txt$/i, "");
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        els.bookTextInput.value = reader.result || "";
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    document.getElementById("saveBookBtn").addEventListener("click", () => {
+      const content = els.bookTextInput.value.trim();
+      if (!content) {
+        alert("請先選擇 TXT 檔案或貼上小說文字。");
+        return;
+      }
+      const title = els.bookTitleInput.value.trim() || "未命名小說";
+      const pages = paginateText(content, prefs.fontSize);
+      books.unshift({
+        id: "book_" + Date.now(),
+        title,
+        content,
+        lastPage: 0,
+        totalPages: pages.length,
+        bookmarks: []
+      });
+      saveBooks();
+      renderBookshelf();
+      els.importModal.classList.add("hidden");
+    });
+
+    // 閱讀器控制
+    document.getElementById("backToShelfBtn").addEventListener("click", () => {
+      els.settingsBar.classList.add("hidden");
+      els.readerScreen.classList.add("hidden");
+      els.bookshelfScreen.classList.remove("hidden");
+      renderBookshelf();
+    });
+
+    document.getElementById("prevPageBtn").addEventListener("click", () => flipToPage(-1));
+    document.getElementById("nextPageBtn").addEventListener("click", () => flipToPage(1));
+
+    document.getElementById("addBookmarkBtn").addEventListener("click", () => {
+      if (!currentBook) return;
+      currentBook.bookmarks = currentBook.bookmarks || [];
+      if (!currentBook.bookmarks.includes(currentPageIndex)) {
+        currentBook.bookmarks.push(currentPageIndex);
+        currentBook.bookmarks.sort((a, b) => a - b);
+        saveBooks();
+        renderBookmarks();
+      }
+      alert(`已將「第 ${currentPageIndex + 1} 頁」加入書籤`);
+    });
+
+    document.getElementById("toggleSettingsBtn").addEventListener("click", () => {
+      els.settingsBar.classList.toggle("hidden");
+    });
+
+    function updateFont(delta) {
+      prefs.fontSize = Math.min(30, Math.max(15, prefs.fontSize + delta));
+      savePrefs();
+      applyPreferences();
+      if (currentBook) {
+        const oldRatio = currentPages.length > 1 ? currentPageIndex / (currentPages.length - 1) : 0;
+        currentPages = paginateText(currentBook.content, prefs.fontSize);
+        currentBook.totalPages = currentPages.length;
+        currentPageIndex = Math.round(oldRatio * (currentPages.length - 1));
+        renderCurrentPage();
+      }
+    }
+
+    document.getElementById("fontDecBtn").addEventListener("click", () => updateFont(-2));
+    document.getElementById("fontIncBtn").addEventListener("click", () => updateFont(2));
+
+    function toggleTheme() {
+      prefs.nightMode = !prefs.nightMode;
+      savePrefs();
+      applyPreferences();
+    }
+    document.getElementById("themeToggleBtnShelf").addEventListener("click", toggleTheme);
+    document.getElementById("themeToggleBtnReader").addEventListener("click", toggleTheme);
+
+    // 左右滑動翻頁手勢
+    let touchStartX = 0;
+    let touchStartY = 0;
+    els.readerStage.addEventListener("touchstart", (e) => {
+      touchStartX = e.changedTouches[0].clientX;
+      touchStartY = e.changedTouches[0].clientY;
+    }, { passive: true });
+
+    els.readerStage.addEventListener("touchend", (e) => {
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        if (dx < 0) flipToPage(1);
+        else flipToPage(-1);
+      }
+    }, { passive: true });
+
+    window.addEventListener("resize", () => {
+      if (currentBook && !els.readerScreen.classList.contains("hidden")) {
+        const oldRatio = currentPages.length > 1 ? currentPageIndex / (currentPages.length - 1) : 0;
+        currentPages = paginateText(currentBook.content, prefs.fontSize);
+        currentBook.totalPages = currentPages.length;
+        currentPageIndex = Math.round(oldRatio * (currentPages.length - 1));
+        renderCurrentPage();
+      }
+    });
+
+    loadState();
+  </script>
+</body>
+</html>
